@@ -69,6 +69,7 @@ import {
 import { toast } from "sonner";
 
 const Settings = () => {
+  const [showDelhiveryModal, setShowDelhiveryModal] = useState(false);
   const [companyInfo, setCompanyInfo] = useState({
     name: "Swiftora Logistics",
     gstin: "27ABCDE1234F1Z5",
@@ -197,6 +198,79 @@ const Settings = () => {
 
   return (
     <div className="space-y-8">
+      {/* Delhivery Connection Modal */}
+      <Dialog open={showDelhiveryModal} onOpenChange={setShowDelhiveryModal}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold">
+              Connect to Delhivery in just a single click
+            </DialogTitle>
+            <DialogDescription className="text-base mt-2">
+              Connect to Delhivery and sync your orders in real time, get live
+              tracking, and access your full Delhivery dashboard
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Steps */}
+          <div className="grid grid-cols-3 gap-4 py-8 px-4">
+            {[
+              {
+                num: 1,
+                title: "Click Button Below",
+                desc: "Redirects to your Delhivery account login",
+              },
+              {
+                num: 2,
+                title: "Authorize Connection",
+                desc: "Log in and confirm to integrate with Swiftora",
+              },
+              {
+                num: 3,
+                title: "Auto-Sync Orders",
+                desc: "All your shipments instantly appear in dashboard",
+              },
+            ].map((step) => (
+              <div key={step.num} className="text-center">
+                <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-lg mx-auto mb-3">
+                  {step.num}
+                </div>
+                <h3 className="font-semibold text-foreground mb-1">
+                  {step.title}
+                </h3>
+                <p className="text-sm text-foreground/60">{step.desc}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-3 pt-4">
+            <Button
+              className="flex-1 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-600/90 hover:to-blue-500/90 text-white text-lg py-6 rounded-lg font-semibold shadow-lg"
+              onClick={() => {
+                setShowDelhiveryModal(false);
+                // Redirect to Delhivery login
+                window.open(
+                  "https://track.delhivery.com/accounts/login/",
+                  "_blank"
+                );
+                toast.success(
+                  "Opening Delhivery login. Complete the connection there!"
+                );
+              }}
+            >
+              Integrate Delhivery Now
+            </Button>
+            <Button
+              variant="outline"
+              className="border-gray-200 hover:bg-gray-50"
+              onClick={() => setShowDelhiveryModal(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <div>
         <h1 className="text-4xl font-bold bg-gradient-to-r from-[blue-600] to-[orange-600] bg-clip-text text-transparent mb-2">
           Settings
@@ -702,6 +776,80 @@ const Settings = () => {
 
         {/* Integrations */}
         <TabsContent value="integrations" className="mt-6">
+          {/* Courier Integrations */}
+          <Card className="bg-white border border-gray-200 shadow-lg mb-6">
+            <CardHeader className="border-b border-gray-200">
+              <CardTitle className="text-foreground">
+                Courier Integrations
+              </CardTitle>
+              <CardDescription className="text-foreground/70">
+                Connect your logistics and courier accounts
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[
+                  {
+                    name: "Delhivery",
+                    status: "Connected",
+                    account: "JS Enterprises1 C2C",
+                    orders: 1250,
+                  },
+                  { name: "FedEx", status: "Not Connected", orders: 0 },
+                  { name: "Blue Dart", status: "Not Connected", orders: 0 },
+                  { name: "Ecom Express", status: "Not Connected", orders: 0 },
+                ].map((courier) => (
+                  <div
+                    key={courier.name}
+                    className="p-4 border border-gray-200 rounded-lg flex items-center justify-between hover:bg-blue-50 transition-colors bg-white"
+                  >
+                    <div>
+                      <div className="font-medium text-foreground">
+                        {courier.name}
+                      </div>
+                      <div className="text-sm text-foreground/60">
+                        {courier.status === "Connected"
+                          ? `${courier.account} • ${courier.orders} shipments`
+                          : "Not connected"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {courier.status === "Connected" ? (
+                        <div className="flex items-center gap-2">
+                          <Badge className="bg-green-600/20 text-green-600 border-green-200">
+                            Connected
+                          </Badge>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-gray-200 hover:bg-blue-50"
+                            onClick={() => {
+                              // Redirect to Delhivery dashboard
+                              window.open(
+                                "https://one.delhivery.com/home",
+                                "_blank"
+                              );
+                            }}
+                          >
+                            Dashboard
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-600/90 hover:to-blue-500/90 text-white shadow-lg"
+                          onClick={() => setShowDelhiveryModal(true)}
+                        >
+                          Connect
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
           <Card className="bg-white border border-gray-200 shadow-lg">
             <CardHeader className="border-b border-gray-200">
               <CardTitle className="text-foreground">

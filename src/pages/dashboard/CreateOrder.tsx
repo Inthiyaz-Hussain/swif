@@ -2514,7 +2514,7 @@ const CreateOrder = () => {
     toast.info("File removed");
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     // Validate appointment booking for B2B
@@ -2529,8 +2529,87 @@ const CreateOrder = () => {
       }
     }
     
-    setOrderConfirmed(true);
-    toast.success(orderType === "b2c" ? "Shipment created successfully!" : "Consignment created successfully!");
+    try {
+      // Prepare order data based on type - ensure proper type conversion
+      const orderData = orderType === "b2c" ? {
+        // B2C Order
+        customerName: b2cData.customerName,
+        customerPhone: b2cData.customerPhone,
+        customerEmail: b2cData.customerEmail || undefined,
+        shippingAddress: b2cData.shippingAddress,
+        shippingCity: b2cData.shippingCity,
+        shippingState: b2cData.shippingState,
+        shippingPincode: b2cData.shippingPincode,
+        shippingLandmark: b2cData.shippingLandmark || undefined,
+        productName: b2cData.productName,
+        productValue: Number(b2cData.declaredValue) || 0,
+        quantity: b2cData.boxes.length || 1,
+        weight: Number(b2cData.totalWeight) || 0,
+        length: b2cData.boxes[0]?.length ? Number(b2cData.boxes[0].length) : undefined,
+        breadth: b2cData.boxes[0]?.breadth ? Number(b2cData.boxes[0].breadth) : undefined,
+        height: b2cData.boxes[0]?.height ? Number(b2cData.boxes[0].height) : undefined,
+        paymentMode: b2cData.paymentMode.toUpperCase(),
+        codAmount: b2cData.paymentMode === 'cod' ? Number(b2cData.codAmount) || 0 : undefined,
+        warehouseId: "default",
+        isB2B: false,
+      } : {
+        // B2B Order
+        customerName: b2bData.customerName,
+        customerPhone: b2bData.customerPhone,
+        customerEmail: b2bData.customerEmail || undefined,
+        shippingAddress: b2bData.shippingAddress,
+        shippingCity: b2bData.shippingCity,
+        shippingState: b2bData.shippingState,
+        shippingPincode: b2bData.shippingPincode,
+        productName: b2bData.productName,
+        productValue: Number(b2bData.declaredValue) || 0,
+        quantity: Number(b2bData.quantity) || 1,
+        weight: Number(b2bData.totalWeight) || 0,
+        length: b2bData.boxLength ? Number(b2bData.boxLength) : undefined,
+        breadth: b2bData.boxBreadth ? Number(b2bData.boxBreadth) : undefined,
+        height: b2bData.boxHeight ? Number(b2bData.boxHeight) : undefined,
+        paymentMode: b2bData.paymentMode.toUpperCase(),
+        codAmount: b2bData.paymentMode === 'cod' ? Number(b2bData.codAmount) || 0 : undefined,
+        gstNumber: b2bData.gstNumber || undefined,
+        invoiceNumber: b2bData.invoiceNumber || undefined,
+        deliveryType: b2bData.deliveryType || undefined,
+        slotDate: b2bData.slotDate || undefined,
+        slotTime: b2bData.slotTime || undefined,
+        warehouseId: b2bData.warehouseLocation || "default",
+        isB2B: true,
+      };
+
+      console.log('Submitting order:', orderData);
+
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(orderData),
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        setOrderConfirmed(true);
+        const awb = result.order?.awbNumber || 'Pending';
+        toast.success(
+          orderType === "b2c" 
+            ? `Shipment created! AWB: ${awb}` 
+            : `Consignment created! AWB: ${awb}`
+        );
+        setTimeout(() => {
+          navigate("/dashboard/orders");
+        }, 2000);
+      } else {
+        toast.error(result.error || 'Failed to create order');
+      }
+    } catch (error: any) {
+      console.error('Submit error:', error);
+      toast.error(error.message || 'Failed to create order');
+    }
   };
 
   const handleConfirmOrder = () => {

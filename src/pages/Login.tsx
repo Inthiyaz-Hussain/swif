@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import Navigation from "@/components/Navigation";
@@ -7,11 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@/components/ui/input-otp";
+// Removed OTP imports
 import {
   LogIn,
   UserPlus,
@@ -29,10 +25,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useAuth } from "@/lib/auth";
 
 const loginSchema = z.object({
-  mobile: z.string().regex(/^\d{10}$/, "Mobile number must be 10 digits"),
-  otp: z.string().length(6, "OTP must be 6 digits"),
+  email: z.string().email("Please enter a valid email address"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
 const signupSchema = z.object({
@@ -43,10 +40,13 @@ const signupSchema = z.object({
     .max(100),
   email: z.string().email("Please enter a valid email address"),
   mobile: z.string().regex(/^\d{10}$/, "Mobile number must be 10 digits"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+  companyName: z.string().trim().min(2, "Company name is required"),
 });
 
 const Login = () => {
   const navigate = useNavigate();
+  const { login, register, user, token, _hasHydrated } = useAuth();
   const [activeTab, setActiveTab] = useState("login");
   const [isLoading, setIsLoading] = useState(false);
   const [signupStep, setSignupStep] = useState<1 | 2 | 3>(1);
@@ -54,35 +54,44 @@ const Login = () => {
   const [monthlyVolume, setMonthlyVolume] = useState<string>("");
 
   const [loginData, setLoginData] = useState({
-    mobile: "",
-    otp: "",
+    email: "",
+    password: "",
   });
 
   const [signupData, setSignupData] = useState({
     name: "",
     mobile: "",
     email: "",
+    password: "",
+    companyName: "",
   });
+
+  // Redirect if already logged in
+  useEffect(() => {
+    if (_hasHydrated && user && token) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [user, token, _hasHydrated, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
 
     try {
-      loginSchema.parse(loginData);
+      const data = loginSchema.parse(loginData);
       setIsLoading(true);
 
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await login(data.email, data.password);
 
       toast.success("Login successful! Welcome back.");
-      setLoginData({ mobile: "", otp: "" });
-      // Redirect to dashboard
-      setTimeout(() => navigate("/dashboard"), 500);
+      setLoginData({ email: "", password: "" });
+      navigate("/dashboard");
     } catch (error) {
       if (error instanceof z.ZodError) {
         toast.error(error.errors[0].message);
       } else {
-        toast.error("Login failed. Please check your credentials.");
+        const message =
+          (error as any)?.message || "Login failed. Please check your credentials.";
+        toast.error(message);
       }
     } finally {
       setIsLoading(false);
@@ -93,7 +102,7 @@ const Login = () => {
     e.preventDefault();
 
     try {
-      signupSchema.parse(signupData);
+      const data = signupSchema.parse(signupData);
 
       if (!shippingType) {
         toast.error("Please select B2C or B2B shipping");
@@ -109,30 +118,28 @@ const Login = () => {
 
       setIsLoading(true);
 
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
-      const profile = {
-        name: signupData.name,
-        email: signupData.email,
-        mobile: signupData.mobile,
-        shippingType,
-        monthlyVolume,
-        createdAt: new Date().toISOString(),
-      };
-      localStorage.setItem("swiftora_signup_profile", JSON.stringify(profile));
+      await register({
+        email: data.email,
+        phone: data.mobile,  // Backend expects 'phone'
+        name: data.name,
+        password: data.password,
+        companyName: data.companyName,  // Backend expects 'companyName'
+      });
 
       toast.success("Account created successfully! Welcome to Swiftora.");
-      setSignupData({ name: "", mobile: "", email: "" });
+      setSignupData({ name: "", mobile: "", email: "", password: "", companyName: "" });
       setShippingType("");
       setMonthlyVolume("");
       setSignupStep(1);
       setActiveTab("login");
+      navigate("/dashboard");
     } catch (error) {
       if (error instanceof z.ZodError) {
         toast.error(error.errors[0].message);
       } else {
-        toast.error("Signup failed. Please try again.");
+        const message =
+          (error as any)?.message || "Signup failed. Please try again.";
+        toast.error(message);
       }
     } finally {
       setIsLoading(false);
@@ -267,20 +274,20 @@ const Login = () => {
                   <form onSubmit={handleLogin} className="space-y-5">
                     <div>
                       <label
-                        htmlFor="login-mobile"
+                        htmlFor="login-email"
                         className="block text-sm font-semibold text-foreground mb-2"
                       >
-                        Mobile Number
+                        Email Address
                       </label>
                       <div className="relative group">
-                        <Phone className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-foreground/40 group-focus-within:text-primary transition-colors" />
+                        <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-foreground/40 group-focus-within:text-primary transition-colors" />
                         <Input
-                          id="login-mobile"
-                          name="mobile"
-                          type="tel"
-                          value={loginData.mobile}
+                          id="login-email"
+                          name="email"
+                          type="email"
+                          value={loginData.email}
                           onChange={handleLoginChange}
-                          placeholder="Enter your mobile number"
+                          placeholder="you@company.com"
                           className="pl-12 h-14 text-base border-2 border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
                           required
                         />
@@ -289,47 +296,23 @@ const Login = () => {
 
                     <div>
                       <label
-                        htmlFor="login-otp"
+                        htmlFor="login-password"
                         className="block text-sm font-semibold text-gray-900 mb-2"
                       >
-                        OTP
+                        Password
                       </label>
                       <div className="relative group">
                         <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-foreground/40 group-focus-within:text-primary transition-colors" />
-                        <InputOTP
-                          maxLength={6}
-                          value={loginData.otp}
-                          onChange={(value) =>
-                            setLoginData((prev) => ({ ...prev, otp: value }))
-                          }
-                        >
-                          <InputOTPGroup className="flex gap-2 justify-center">
-                            <InputOTPSlot
-                              index={0}
-                              className="w-12 h-14 text-center text-lg border-2 border-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
-                            />
-                            <InputOTPSlot
-                              index={1}
-                              className="w-12 h-14 text-center text-lg border-2 border-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
-                            />
-                            <InputOTPSlot
-                              index={2}
-                              className="w-12 h-14 text-center text-lg border-2 border-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
-                            />
-                            <InputOTPSlot
-                              index={3}
-                              className="w-12 h-14 text-center text-lg border-2 border-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
-                            />
-                            <InputOTPSlot
-                              index={4}
-                              className="w-12 h-14 text-center text-lg border-2 border-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
-                            />
-                            <InputOTPSlot
-                              index={5}
-                              className="w-12 h-14 text-center text-lg border-2 border-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
-                            />
-                          </InputOTPGroup>
-                        </InputOTP>
+                        <Input
+                          id="login-password"
+                          name="password"
+                          type="password"
+                          value={loginData.password}
+                          onChange={handleLoginChange}
+                          placeholder="Enter your password"
+                          className="pl-12 h-14 text-base border-2 border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
+                          required
+                        />
                       </div>
                     </div>
 
@@ -395,19 +378,17 @@ const Login = () => {
                             <button
                               type="button"
                               onClick={() => setShippingType("b2c")}
-                              className={`flex flex-col items-start gap-3 p-4 rounded-2xl border text-left transition-all ${
-                                shippingType === "b2c"
-                                  ? "border-blue-500 bg-blue-50 shadow-md"
-                                  : "border-border bg-background hover:border-blue-200 hover:bg-blue-50/40"
-                              }`}
+                              className={`flex flex-col items-start gap-3 p-4 rounded-2xl border text-left transition-all ${shippingType === "b2c"
+                                ? "border-blue-500 bg-blue-50 shadow-md"
+                                : "border-border bg-background hover:border-blue-200 hover:bg-blue-50/40"
+                                }`}
                             >
                               <div className="flex items-center gap-3">
                                 <div
-                                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                    shippingType === "b2c"
-                                      ? "bg-blue-600 text-white"
-                                      : "bg-blue-50 text-blue-600"
-                                  }`}
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${shippingType === "b2c"
+                                    ? "bg-blue-600 text-white"
+                                    : "bg-blue-50 text-blue-600"
+                                    }`}
                                 >
                                   <Box className="w-5 h-5" />
                                 </div>
@@ -425,38 +406,34 @@ const Login = () => {
                             <button
                               type="button"
                               onClick={() => setShippingType("b2b")}
-                              className={`flex flex-col items-start gap-3 p-4 rounded-2xl border text-left transition-all ${
-                                shippingType === "b2b"
-                                  ? "border-slate-700 bg-slate-900 text-slate-50 shadow-md"
-                                  : "border-border bg-background hover:border-slate-400 hover:bg-slate-900/5"
-                              }`}
+                              className={`flex flex-col items-start gap-3 p-4 rounded-2xl border text-left transition-all ${shippingType === "b2b"
+                                ? "border-slate-700 bg-slate-900 text-slate-50 shadow-md"
+                                : "border-border bg-background hover:border-slate-400 hover:bg-slate-900/5"
+                                }`}
                             >
                               <div className="flex items-center gap-3">
                                 <div
-                                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                    shippingType === "b2b"
-                                      ? "bg-slate-800 text-slate-50"
-                                      : "bg-slate-100 text-slate-800"
-                                  }`}
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${shippingType === "b2b"
+                                    ? "bg-slate-800 text-slate-50"
+                                    : "bg-slate-100 text-slate-800"
+                                    }`}
                                 >
                                   <Building2 className="w-5 h-5" />
                                 </div>
                                 <div>
                                   <p
-                                    className={`font-semibold text-sm ${
-                                      shippingType === "b2b"
-                                        ? "text-slate-50"
-                                        : "text-slate-900"
-                                    }`}
+                                    className={`font-semibold text-sm ${shippingType === "b2b"
+                                      ? "text-slate-50"
+                                      : "text-slate-900"
+                                      }`}
                                   >
                                     B2B Shipping
                                   </p>
                                   <p
-                                    className={`text-xs ${
-                                      shippingType === "b2b"
-                                        ? "text-slate-200"
-                                        : "text-slate-600"
-                                    }`}
+                                    className={`text-xs ${shippingType === "b2b"
+                                      ? "text-slate-200"
+                                      : "text-slate-600"
+                                      }`}
                                   >
                                     For bulk, GST and business logistics
                                   </p>
@@ -494,11 +471,10 @@ const Login = () => {
                                 key={range}
                                 type="button"
                                 onClick={() => setMonthlyVolume(range)}
-                                className={`px-4 py-3 rounded-xl text-sm font-medium border transition-all ${
-                                  monthlyVolume === range
-                                    ? "border-blue-500 bg-blue-50 text-blue-700 shadow-sm"
-                                    : "border-border bg-background hover:border-blue-200 hover:bg-blue-50/40"
-                                }`}
+                                className={`px-4 py-3 rounded-xl text-sm font-medium border transition-all ${monthlyVolume === range
+                                  ? "border-blue-500 bg-blue-50 text-blue-700 shadow-sm"
+                                  : "border-border bg-background hover:border-blue-200 hover:bg-blue-50/40"
+                                  }`}
                               >
                                 {range}
                               </button>
@@ -520,8 +496,8 @@ const Login = () => {
                             Basic account details
                           </h3>
                           <p className="text-sm text-foreground/70 mb-3">
-                            We&apos;ll use this to set up your Swiftora account.
-                            No password required right now.
+                            We&apos;ll use this to set up your Swiftora account and
+                            create your merchant workspace.
                           </p>
 
                           <div>
@@ -587,6 +563,50 @@ const Login = () => {
                                 className="pl-12 h-12 text-base border-2 border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
                                 required
                               />
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="signup-company"
+                                className="block text-sm font-semibold text-gray-700 mb-2"
+                              >
+                                Company Name
+                              </label>
+                              <div className="relative group">
+                                <Building2 className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-foreground/40 group-focus-within:text-primary transition-colors" />
+                                <Input
+                                  id="signup-company"
+                                  name="companyName"
+                                  type="text"
+                                  value={signupData.companyName}
+                                  onChange={handleSignupChange}
+                                  placeholder="Your company or store name"
+                                  className="pl-12 h-12 text-base border-2 border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
+                                  required
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="signup-password"
+                                className="block text-sm font-semibold text-gray-700 mb-2"
+                              >
+                                Password
+                              </label>
+                              <div className="relative group">
+                                <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-foreground/40 group-focus-within:text-primary transition-colors" />
+                                <Input
+                                  id="signup-password"
+                                  name="password"
+                                  type="password"
+                                  value={signupData.password}
+                                  onChange={handleSignupChange}
+                                  placeholder="Create a strong password"
+                                  className="pl-12 h-12 text-base border-2 border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
+                                  required
+                                />
+                              </div>
                             </div>
                           </div>
 

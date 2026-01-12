@@ -8,8 +8,11 @@ import About from "./pages/About";
 import Tracking from "./pages/Tracking";
 import Contact from "./pages/Contact";
 import Login from "./pages/Login";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import DashboardLayout from "./components/DashboardLayout";
+import { ProtectedRoute } from "./components/ProtectedRoute";
 import Orders from "./pages/dashboard/Orders";
 import Analytics from "./pages/dashboard/Analytics";
 import Billing from "./pages/dashboard/Billing";
@@ -45,10 +48,13 @@ const App = () => (
           <Route path="/tracking" element={<Tracking />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/dashboard" element={<DashboardLayout />}>
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="orders" element={<Orders />} />
             <Route path="orders/new" element={<CreateOrder />} />
+            <Route path="create-order" element={<CreateOrder />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="analytics-reports" element={<AnalyticsReports />} />
             <Route path="billing" element={<Billing />} />

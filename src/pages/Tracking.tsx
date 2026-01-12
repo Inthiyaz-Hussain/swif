@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Package,
   Search,
   Send,
   Clock,
@@ -20,8 +19,26 @@ import {
   TrendingUp,
   BarChart3,
   Truck,
+  Package,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { trackShipment, type TrackingResult } from "@/lib/delhivery";
+
+type UiTrackingStep = {
+  code?: string;
+  label: string;
+  status: string;
+  location?: string;
+  timestamp?: string;
+  completed: boolean;
+  rawTimestamp?: string;
+  description?: string;
+};
+
+type UiTrackingData = Omit<TrackingResult, "steps"> & {
+  steps: UiTrackingStep[];
+};
 
 const Tracking = () => {
   const [trackingValue, setTrackingValue] = useState("");
@@ -29,7 +46,65 @@ const Tracking = () => {
     "awb" | "order" | "mobile"
   >("awb");
   const [isTracking, setIsTracking] = useState(false);
-  const [trackingData, setTrackingData] = useState<any>(null);
+  const [trackingData, setTrackingData] = useState<UiTrackingData | null>(null);
+
+  const prettifyStatus = (status?: string, remarks?: string) => {
+    const code = (status || "").toUpperCase();
+    const remark = (remarks || "").toLowerCase();
+
+    if (remark.includes("manifest")) return "Shipment manifested";
+    if (remark.includes("picked")) return "Picked up";
+    if (remark.includes("origin")) return "At origin center";
+    if (remark.includes("bag")) return "Bagged";
+    if (remark.includes("weight")) return "Weight captured";
+    if (remark.includes("out for delivery")) return "Out for delivery";
+    if (remark.includes("delivered")) return "Delivered";
+
+    switch (code) {
+      case "DL":
+      case "DELIVERED":
+        return "Delivered";
+      case "OFD":
+      case "OUT FOR DELIVERY":
+        return "Out for delivery";
+      case "PU":
+      case "PICKED UP":
+        return "Picked up";
+      case "RT":
+      case "RTO":
+      case "RTO INTRANSIT":
+        return "RTO in transit";
+      case "PP":
+      case "ORDER RECEIVED":
+        return "Order received";
+      case "UD":
+      case "IN TRANSIT":
+      case "INTRANSIT":
+      case "TRANSIT":
+        return remark ? remark.charAt(0).toUpperCase() + remark.slice(1) : "In transit";
+      default:
+        return status || remarks || "Update";
+    }
+  };
+
+  const formatTimestamp = (value?: string) => {
+    if (!value) return undefined;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return d.toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  };
+
+  const getStepIcon = (code?: string) => {
+    const c = (code || "").toUpperCase();
+    if (["DL", "DELIVERED"].includes(c)) return CheckCircle2;
+    if (["OFD", "OUT FOR DELIVERY"].includes(c)) return Truck;
+    if (["PU", "PICKED UP", "PP"].includes(c)) return Package;
+    if (["RT", "RTO", "RTO INTRANSIT"].includes(c)) return RefreshCw;
+    return Activity;
+  };
 
   const getModeLabel = () => {
     switch (trackingMode) {
@@ -57,56 +132,62 @@ const Tracking = () => {
     }
   };
 
-  const handleTrack = (e: React.FormEvent) => {
+  const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!trackingValue.trim()) {
+    const trimmed = trackingValue.trim();
+    if (!trimmed) {
       toast.error("Please enter AWB, Order ID or Mobile Number");
       return;
     }
 
-    setIsTracking(true);
-    setTimeout(() => {
-      const baseData = {
-        id: trackingValue,
-        mode: trackingMode,
-        status: "In Transit",
-        origin: "Mumbai, MH",
-        destination: "Delhi, DL",
-        eta: "18 Jan, 2025",
-        lastUpdated: "Today, 11:24 AM",
-        steps: [
-          {
-            status: "Shipment Booked",
-            location: "Seller Warehouse, Mumbai",
-            timestamp: "15 Jan, 10:30 AM",
-            completed: true,
-          },
-          {
-            status: "Picked Up",
-            location: "Origin Hub, Mumbai",
-            timestamp: "15 Jan, 2:45 PM",
-            completed: true,
-          },
-          {
-            status: "In Transit",
-            location: "On the way to Delhi",
-            timestamp: "In transit · Expected by 6:00 PM",
-            completed: false,
-          },
-          {
-            status: "Out for Delivery",
-            location: "Destination Hub, Delhi",
-            timestamp: "Pending",
-            completed: false,
-          },
-        ],
-      };
+    if (trimmed.length < 3) {
+      toast.error("Tracking ID looks too short. Please check and retry.");
+      return;
+    }
 
-      setTrackingData(baseData);
+    setIsTracking(true);
+    setTrackingData(null);
+
+    try {
+      const result = await trackShipment({
+        awb: trackingMode === "awb" ? trimmed : undefined,
+        orderId: trackingMode === "order" ? trimmed : undefined,
+        phone: trackingMode === "mobile" ? trimmed : undefined,
+      });
+
+      const steps: UiTrackingStep[] = result.steps
+        .map((step) => {
+          const description = step.remarks || step.location || step.status;
+          const label = prettifyStatus(step.status, step.remarks);
+          return {
+            code: step.status,
+            label: label || description || "Update",
+            status: step.status,
+            location: step.location,
+            timestamp: formatTimestamp(step.timestamp),
+            rawTimestamp: step.timestamp,
+            completed: step.completed ?? false,
+            description,
+          };
+        })
+        .sort((a, b) => {
+          if (!a.rawTimestamp || !b.rawTimestamp) return 0;
+          return new Date(a.rawTimestamp).getTime() - new Date(b.rawTimestamp).getTime();
+        })
+        .map((step, idx, arr) => ({
+          ...step,
+          completed: step.completed || idx < arr.length - 1,
+        }));
+
+      setTrackingData({ ...result, steps });
+      toast.success("Tracking information retrieved");
+    } catch (err: any) {
+      const message = err?.message || "Tracking details not found";
+      toast.error(message);
+    } finally {
       setIsTracking(false);
-      toast.success("Tracking information retrieved!");
-    }, 1500);
+    }
   };
 
   return (
@@ -232,7 +313,7 @@ const Tracking = () => {
                       <div className="flex items-center gap-3">
                         <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 border border-emerald-100">
                           <CheckCircle2 className="w-3 h-3 mr-1" />
-                          {trackingData.status}
+                          {prettifyStatus(trackingData.status)}
                         </span>
                       </div>
                     </div>
@@ -284,7 +365,7 @@ const Tracking = () => {
                       {trackingData.steps.map(
                         (step: any, index: number, arr: any[]) => (
                           <div
-                            key={step.status}
+                            key={`${step.status || "step"}-${index}`}
                             className="flex-1 flex flex-col items-center"
                           >
                             <div className="flex items-center w-full">
@@ -315,7 +396,7 @@ const Tracking = () => {
                               />
                             </div>
                             <p className="mt-2 text-[10px] font-medium text-slate-600 text-center">
-                              {step.status}
+                              {step.label}
                             </p>
                           </div>
                         )
@@ -327,8 +408,7 @@ const Tracking = () => {
                   <CardContent className="p-6 md:p-8">
                     <div className="space-y-6">
                       {trackingData.steps.map((step: any, index: number) => {
-                        const icons = [Activity, Radio, Zap, Truck];
-                        const Icon = icons[index] || Truck;
+                        const Icon = getStepIcon(step.code);
 
                         return (
                           <div key={index} className="flex gap-4 relative">
@@ -361,14 +441,14 @@ const Tracking = () => {
                                       : "text-slate-500"
                                   }`}
                                 >
-                                  {step.status}
+                                  {step.label}
                                 </h3>
                                 <p className="text-xs text-slate-500">
                                   {step.timestamp}
                                 </p>
                               </div>
                               <p className="text-xs md:text-sm text-slate-600">
-                                {step.location}
+                                {step.description || step.location}
                               </p>
                             </div>
                           </div>
