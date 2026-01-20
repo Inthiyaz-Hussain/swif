@@ -2,7 +2,29 @@
 
 ## Overview
 
-Allow users to connect their existing Delhivery account to Swiftora for automatic order syncing.
+Connect your Delhivery logistics account to Swiftora for seamless shipment management.
+
+**IMPORTANT:** Delhivery is a **logistics/shipping API**, not an order management system. 
+
+### What Delhivery Does:
+- ✅ Create and manage shipments
+- ✅ Generate AWB (tracking) numbers
+- ✅ Track shipments in real-time
+- ✅ Calculate shipping rates
+- ✅ Schedule pickups
+- ✅ Print shipping labels
+
+### What Delhivery Does NOT Do:
+- ❌ Store or sync orders (orders must be created in YOUR system)
+- ❌ Manage product catalogs
+- ❌ Handle customer data
+
+### Correct Workflow:
+1. **Create Order** → Store in Swiftora database
+2. **Create Shipment** → Call Delhivery API with order details
+3. **Get AWB** → Delhivery assigns tracking number
+4. **Track Shipment** → Poll Delhivery or receive webhooks
+5. **Update Status** → Update order status in Swiftora database
 
 ## Implementation Plan
 
@@ -18,7 +40,6 @@ model Merchant {
   delhiveryApiKey       String?
   delhiveryClientId     String?
   delhiveryEnabled      Boolean  @default(false)
-  delhiveryLastSync     DateTime?
 }
 ```
 
@@ -30,28 +51,27 @@ POST /api/integrations/delhivery/connect
 Body: { apiKey: "merchant-delhivery-key" }
 ```
 
-**Sync Orders from Delhivery**
+**Create Shipment in Delhivery**
 ```
-POST /api/integrations/delhivery/sync
-- Fetches all orders from merchant's Delhivery account
-- Stores in our database
-- Returns synced count
+POST /api/orders/:orderId/create-shipment
+- Takes existing order from database
+- Creates shipment in Delhivery
+- Returns AWB number
 ```
 
-**Auto-Sync on Login**
+**Track Shipment**
 ```
-When user logs in:
-1. Check if delhiveryEnabled = true
-2. If yes, sync recent orders (last 30 days)
-3. Update delhiveryLastSync
+GET /api/tracking/:awb
+- Fetches current status from Delhivery
+- Returns tracking history
 ```
 
 ### 3. Dashboard View
 
-After login, user sees:
-- **All orders** from Swiftora + synced Delhivery orders
-- Unified tracking view
-- Filter by source (Swiftora-created vs Delhivery-synced)
+User sees:
+- **All orders** from Swiftora database
+- Shipment status from Delhivery (via AWB tracking)
+- Unified view with real-time updates
 
 ### 4. Implementation Files
 
