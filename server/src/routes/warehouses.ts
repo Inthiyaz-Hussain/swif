@@ -100,6 +100,8 @@ router.post('/', async (req: AuthRequest, res, next) => {
         pincode: data.pincode,
         isDefault: data.isDefault,
         merchantId: req.user!.merchantId,
+        delhiverySynced: false,
+        delhiveryName: null,
       },
     });
 
@@ -108,7 +110,7 @@ router.post('/', async (req: AuthRequest, res, next) => {
     if (data.syncToDelhivery) {
       try {
         const delhiveryData = {
-          name: data.name,
+          name: data.name, // This is the pickup_location name to use in shipments
           phone: data.phone,
           address: data.address,
           city: data.city,
@@ -123,6 +125,16 @@ router.post('/', async (req: AuthRequest, res, next) => {
         };
 
         await delhivery.createWarehouse(delhiveryData, req.user!.merchantId!);
+
+        // Update warehouse with sync status - CRITICAL: Store exact name
+        await prisma.warehouse.update({
+          where: { id: warehouse.id },
+          data: {
+            delhiverySynced: true,
+            delhiveryName: data.name, // IMPORTANT: This is the pickup_location for shipments
+          },
+        });
+
         delhiverySync = { success: true, message: 'Synced to Delhivery' };
         console.log('Warehouse synced to Delhivery:', data.name);
       } catch (err: any) {
@@ -134,8 +146,11 @@ router.post('/', async (req: AuthRequest, res, next) => {
       }
     }
 
+    // Re-fetch with updated sync status
+    const updatedWarehouse = await prisma.warehouse.findUnique({ where: { id: warehouse.id } });
+
     res.status(201).json({
-      ...warehouse,
+      ...updatedWarehouse,
       delhiverySync
     });
   } catch (error) {
@@ -468,7 +483,7 @@ router.get('/delhivery/fetch', async (req: AuthRequest, res, next) => {
     }
 
     const delhiveryWarehouses = await delhivery.fetchDelhiveryWarehouses(req.user.merchantId);
-    
+
     res.json({
       success: true,
       warehouses: delhiveryWarehouses,
@@ -498,7 +513,7 @@ router.post('/delhivery/sync', async (req: AuthRequest, res, next) => {
 
     // Fetch warehouses from Delhivery
     const delhiveryResponse = await delhivery.fetchDelhiveryWarehouses(req.user.merchantId);
-    
+
     // Handle different response formats from Delhivery
     let delhiveryWarehouses: any[] = [];
     if (Array.isArray(delhiveryResponse)) {

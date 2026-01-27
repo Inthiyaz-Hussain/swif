@@ -249,7 +249,7 @@ router.post('/', async (req: AuthRequest, res, next) => {
     try {
       console.log('Creating Delhivery shipment for order:', orderNumber);
       const shipmentData = {
-        pickup_location: warehouse.name,
+        pickup_location: warehouse.delhiveryName || warehouse.name, // Use exact Delhivery-synced name
         shipments: [{
           name: data.customerName,
           add: data.shippingAddress,
@@ -279,7 +279,7 @@ router.post('/', async (req: AuthRequest, res, next) => {
         }],
       };
 
-      const shipmentResponse = await delhivery.createShipment(shipmentData, req.user!.merchantId);
+      const shipmentResponse = await delhivery.createShipment(shipmentData);
       console.log('Delhivery response:', JSON.stringify(shipmentResponse, null, 2));
 
       if (shipmentResponse?.packages?.[0]) {
@@ -434,49 +434,77 @@ router.post('/:id/ship', async (req: AuthRequest, res, next) => {
       );
     }
 
-    // Step 1: First register the warehouse with Delhivery (if not already)
-    console.log('Registering warehouse with Delhivery:', warehouse.name);
+    // Step 1: Register the warehouse with Delhivery (if not already synced)
     let warehouseRegistered = false;
     let warehouseError = '';
+    let pickupLocationName = warehouse.delhiveryName || warehouse.name; // Use exact Delhivery name
 
-    try {
-      const warehouseData = {
-        name: warehouse.name,
-        phone: warehouse.phone,
-        address: warehouse.address,
-        city: warehouse.city,
-        state: warehouse.state,
-        pin: warehouse.pincode,
-        country: 'India',
-        email: warehouse.email || undefined,
-        registered_name: warehouse.name,
-        return_name: warehouse.name,
-        return_address: warehouse.address,
-        return_city: warehouse.city,
-        return_state: warehouse.state,
-        return_pin: warehouse.pincode,
-        return_country: 'India',
-      };
-      const warehouseResult = await delhivery.createWarehouse(warehouseData, req.user.merchantId);
-      console.log('Delhivery warehouse registration result:', JSON.stringify(warehouseResult, null, 2));
+    // If already synced, skip registration
+    if (warehouse.delhiverySynced && warehouse.delhiveryName) {
+      console.log('Warehouse already synced to Delhivery:', warehouse.delhiveryName);
+      warehouseRegistered = true;
+      pickupLocationName = warehouse.delhiveryName;
+    } else {
+      console.log('Registering warehouse with Delhivery:', warehouse.name);
+      try {
+        const warehouseData = {
+          name: warehouse.name,
+          phone: warehouse.phone,
+          address: warehouse.address,
+          city: warehouse.city,
+          state: warehouse.state,
+          pin: warehouse.pincode,
+          country: 'India',
+          email: warehouse.email || undefined,
+          registered_name: warehouse.name,
+          return_name: warehouse.name,
+          return_address: warehouse.address,
+          return_city: warehouse.city,
+          return_state: warehouse.state,
+          return_pin: warehouse.pincode,
+          return_country: 'India',
+        };
+        const warehouseResult = await delhivery.createWarehouse(warehouseData, req.user.merchantId);
+        console.log('Delhivery warehouse registration result:', JSON.stringify(warehouseResult, null, 2));
 
-      // Check if the result indicates success
-      if (warehouseResult && !warehouseResult.error) {
-        warehouseRegistered = true;
-      } else {
-        warehouseError = warehouseResult?.error || warehouseResult?.message || 'Unknown warehouse error';
-      }
-    } catch (warehouseErr: any) {
-      const errDetails = warehouseErr.response?.data || warehouseErr.message || 'Unknown error';
-      console.error('Delhivery warehouse registration failed:', errDetails);
-      warehouseError = typeof errDetails === 'object' ? JSON.stringify(errDetails) : String(errDetails);
+        // Check if the result indicates success
+        if (warehouseResult && !warehouseResult.error) {
+          warehouseRegistered = true;
+          pickupLocationName = warehouse.name;
 
-      // Check if it's a "duplicate" or "already exists" - that's OK
-      if (warehouseError.toLowerCase().includes('already exists') ||
-        warehouseError.toLowerCase().includes('duplicate') ||
-        warehouseError.toLowerCase().includes('already registered')) {
-        warehouseRegistered = true;
-        warehouseError = '';
+          // Update warehouse sync status in database
+          await prisma.warehouse.update({
+            where: { id: warehouse.id },
+            data: {
+              delhiverySynced: true,
+              delhiveryName: warehouse.name,
+            },
+          });
+        } else {
+          warehouseError = warehouseResult?.error || warehouseResult?.message || 'Unknown warehouse error';
+        }
+      } catch (warehouseErr: any) {
+        const errDetails = warehouseErr.response?.data || warehouseErr.message || 'Unknown error';
+        console.error('Delhivery warehouse registration failed:', errDetails);
+        warehouseError = typeof errDetails === 'object' ? JSON.stringify(errDetails) : String(errDetails);
+
+        // Check if it's a "duplicate" or "already exists" - that's OK
+        if (warehouseError.toLowerCase().includes('already exists') ||
+          warehouseError.toLowerCase().includes('duplicate') ||
+          warehouseError.toLowerCase().includes('already registered')) {
+          warehouseRegistered = true;
+          warehouseError = '';
+          pickupLocationName = warehouse.name;
+
+          // Mark as synced since it exists in Delhivery
+          await prisma.warehouse.update({
+            where: { id: warehouse.id },
+            data: {
+              delhiverySynced: true,
+              delhiveryName: warehouse.name,
+            },
+          });
+        }
       }
     }
 
@@ -492,94 +520,93 @@ router.post('/:id/ship', async (req: AuthRequest, res, next) => {
 
     // Create shipment in Delhivery
     const shipmentData = {
-      pickup_location: warehouse.name,
-      shipments: [{
-        name: order.customerName,
-        add: order.shippingAddress,
-        pin: order.shippingPincode,
-        city: order.shippingCity,
-        state: order.shippingState,
-        country: 'India',
-        phone: order.customerPhone,
-        order: order.orderNumber,
-        payment_mode: order.paymentMode === 'COD' ? ('COD' as const) : ('Prepaid' as const),
-        return_pin: warehouse.pincode,
-        return_city: warehouse.city,
-        return_phone: warehouse.phone,
-        return_add: warehouse.address,
-        return_state: warehouse.state,
-        return_country: 'India',
-        products_desc: order.productName,
-        cod_amount: Number(order.codAmount) || 0,
-        total_amount: Number(order.productValue),
-        seller_name: warehouse.name,
-        quantity: order.quantity,
-        weight: Number(order.chargeableWeight) || Number(order.weight) || 0.5,
-        shipment_width: Number(order.breadth) || 10,
-        shipment_height: Number(order.height) || 10,
-        shipping_mode: ('Surface' as const),
-        address_type: ('home' as const),
-      }],
-    };
+      pickup_location: pickupLocationName, // Use exact Delhivery name determined above
+      name: order.customerName,
+      add: order.shippingAddress,
+      pin: order.shippingPincode,
+      city: order.shippingCity,
+      state: order.shippingState,
+      country: 'India',
+      phone: order.customerPhone,
+      order: order.orderNumber,
+      payment_mode: order.paymentMode === 'COD' ? ('COD' as const) : ('Prepaid' as const),
+      return_pin: warehouse.pincode,
+      return_city: warehouse.city,
+      return_phone: warehouse.phone,
+      return_add: warehouse.address,
+      return_state: warehouse.state,
+      return_country: 'India',
+      products_desc: order.productName,
+      cod_amount: Number(order.codAmount) || 0,
+      total_amount: Number(order.productValue),
+      seller_name: warehouse.name,
+      quantity: order.quantity,
+      weight: Number(order.chargeableWeight) || Number(order.weight) || 0.5,
+      shipment_width: Number(order.breadth) || 10,
+      shipment_height: Number(order.height) || 10,
+      shipping_mode: ('Surface' as const),
+      address_type: ('home' as const),
+    }],
+  };
 
-    console.log('Shipping order to Delhivery:', order.orderNumber);
-    console.log('Shipment data:', JSON.stringify(shipmentData, null, 2));
+  console.log('Shipping order to Delhivery:', order.orderNumber);
+  console.log('Shipment data:', JSON.stringify(shipmentData, null, 2));
 
-    const shipmentResponse = await delhivery.createShipment(shipmentData, req.user.merchantId);
-    console.log('Delhivery response:', JSON.stringify(shipmentResponse, null, 2));
+  const shipmentResponse = await delhivery.createShipment(shipmentData);
+  console.log('Delhivery response:', JSON.stringify(shipmentResponse, null, 2));
 
-    // Check for success
-    if (shipmentResponse?.packages?.[0]?.waybill) {
-      const pkg = shipmentResponse.packages[0];
-      const awbNumber = pkg.waybill;
+  // Check for success
+  if (shipmentResponse?.packages?.[0]?.waybill) {
+    const pkg = shipmentResponse.packages[0];
+    const awbNumber = pkg.waybill;
 
-      // Update order with AWB
-      const updated = await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          awbNumber,
-          courierName: pkg.courier_name || 'Delhivery',
-          status: 'READY_TO_SHIP',
-        },
-      });
-
-      return res.json({
-        success: true,
+    // Update order with AWB
+    const updated = await prisma.order.update({
+      where: { id: order.id },
+      data: {
         awbNumber,
         courierName: pkg.courier_name || 'Delhivery',
-        order: updated,
-      });
+        status: 'READY_TO_SHIP',
+      },
+    });
+
+    return res.json({
+      success: true,
+      awbNumber,
+      courierName: pkg.courier_name || 'Delhivery',
+      order: updated,
+    });
+  } else {
+    // Handle Delhivery error response - SIMPLIFIED for users
+    const rawError = shipmentResponse?.rmk ||
+      shipmentResponse?.packages?.[0]?.remarks ||
+      shipmentResponse?.message ||
+      'Unknown error';
+
+    console.error('Delhivery shipment failed:', rawError);
+
+    // Simplify error for users
+    let userError = 'Unable to create shipment. ';
+    if (rawError.toLowerCase().includes('pincode') || rawError.toLowerCase().includes('serviceab')) {
+      userError += 'Delivery to this pincode may not be available.';
+    } else if (rawError.toLowerCase().includes('warehouse') || rawError.toLowerCase().includes('pickup')) {
+      userError += 'Pickup location not set up in Delhivery.';
     } else {
-      // Handle Delhivery error response - SIMPLIFIED for users
-      const rawError = shipmentResponse?.rmk ||
-        shipmentResponse?.packages?.[0]?.remarks ||
-        shipmentResponse?.message ||
-        'Unknown error';
-
-      console.error('Delhivery shipment failed:', rawError);
-
-      // Simplify error for users
-      let userError = 'Unable to create shipment. ';
-      if (rawError.toLowerCase().includes('pincode') || rawError.toLowerCase().includes('serviceab')) {
-        userError += 'Delivery to this pincode may not be available.';
-      } else if (rawError.toLowerCase().includes('warehouse') || rawError.toLowerCase().includes('pickup')) {
-        userError += 'Pickup location not set up in Delhivery.';
-      } else {
-        userError += 'Please check order details or contact support.';
-      }
-
-      throw new AppError(400, userError);
+      userError += 'Please check order details or contact support.';
     }
-  } catch (error: any) {
-    console.error('Ship to Delhivery error:', error.response?.data || error.message);
 
-    if (error instanceof AppError) {
-      next(error);
-    } else {
-      const msg = error.response?.data?.message || error.message || 'Failed to create shipment';
-      next(new AppError(400, msg));
-    }
+    throw new AppError(400, userError);
   }
+} catch (error: any) {
+  console.error('Ship to Delhivery error:', error.response?.data || error.message);
+
+  if (error instanceof AppError) {
+    next(error);
+  } else {
+    const msg = error.response?.data?.message || error.message || 'Failed to create shipment';
+    next(new AppError(400, msg));
+  }
+}
 });
 
 // Assign pickup location to an order

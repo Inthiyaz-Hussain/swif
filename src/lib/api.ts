@@ -198,6 +198,8 @@ export const warehousesApi = {
   update: (id: string, data: any) => api.put(`/warehouses/${id}`, data),
   delete: (id: string) => api.delete(`/warehouses/${id}`),
   setupJsEnterprisesWarehouse: () => api.post('/warehouses/setup-js-enterprises'),
+  syncFromDelhivery: () => api.get('/sync-delhivery-warehouses'),
+  syncToDelhivery: (id: string) => api.post(`/warehouses/${id}/sync-to-delhivery`),
 };
 
 // Integrations API
@@ -210,7 +212,7 @@ export const integrationsApi = {
     api.post('/integrations/delhivery/disconnect'),
 
   getDelhiveryStatus: () =>
-    api.get('/integrations/delhivery/status'),
+    api.get('/test-delhivery'), // Uses the working test-delhivery endpoint
 
   testDelhivery: () =>
     api.get('/integrations/delhivery/test'),
