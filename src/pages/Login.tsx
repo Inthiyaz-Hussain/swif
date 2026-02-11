@@ -262,13 +262,13 @@ const Login = () => {
                 className="w-full"
               >
                 <TabsList className="grid w-full grid-cols-2 mb-8 bg-[hsl(210_100%_60%)]/10 p-1 rounded-xl">
-                  <TabsTrigger
+                  {/* <TabsTrigger
                     value="login"
                     className="flex items-center justify-center gap-2 data-[state=active]:bg-background data-[state=active]:shadow-md rounded-lg transition-all"
-                  >
+                  > */}
                     <LogIn className="w-4 h-4" />
                     <span className="font-semibold">Login</span>
-                  </TabsTrigger>
+                  {/* </TabsTrigger> */}
                   <TabsTrigger
                     value="signup"
                     className="flex items-center justify-center gap-2 data-[state=active]:bg-background data-[state=active]:shadow-md rounded-lg transition-all"

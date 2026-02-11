@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -37,6 +38,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
@@ -97,10 +99,10 @@ const statusBadgeVariant = (status: string) => {
 const formatStatus = (status: string) => {
   return status
     ? status
-      .toLowerCase()
-      .split("_")
-      .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-      .join(" ")
+        .toLowerCase()
+        .split("_")
+        .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+        .join(" ")
     : "-";
 };
 
@@ -115,7 +117,11 @@ const Orders = () => {
   // Assign pickup location state
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [showPickupModal, setShowPickupModal] = useState(false);
-  const [selectedOrderForPickup, setSelectedOrderForPickup] = useState<Order | null>(null);
+  const [selectedOrderForPickup, setSelectedOrderForPickup] =
+    useState<Order | null>(null);
+  const [showPickupDateModal, setShowPickupDateModal] = useState(false);
+  const [pickupDate, setPickupDate] = useState("");
+  const [pickupTime, setPickupTime] = useState("");
   const [isAssigning, setIsAssigning] = useState(false);
 
   const loadOrders = async () => {
@@ -123,13 +129,16 @@ const Orders = () => {
       setIsLoading(true);
 
       const response = await ordersApi.list({
-        status: statusFilter !== 'all' ? statusFilter : '',
+        status: statusFilter !== "all" ? statusFilter : "",
         page: 1,
         limit: 100,
       });
       setOrders(response.data.orders || []);
     } catch (error: any) {
-      const message = error?.response?.data?.error || error?.message || "Failed to load orders";
+      const message =
+        error?.response?.data?.error ||
+        error?.message ||
+        "Failed to load orders";
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -158,21 +167,37 @@ const Orders = () => {
 
     try {
       setIsAssigning(true);
-      const response = await ordersApi.assignPickupLocation(selectedOrderForPickup.id, warehouseId);
+      const response = await ordersApi.assignPickupLocation(
+        selectedOrderForPickup.id,
+        warehouseId,
+      );
 
       if (response.data.success) {
         toast.success(response.data.message || "Pickup location assigned!");
         setShowPickupModal(false);
-        setSelectedOrderForPickup(null);
+        setShowPickupDateModal(true);
         loadOrders();
       } else {
         toast.error(response.data.error || "Failed to assign pickup location");
       }
     } catch (error: any) {
-      const message = error?.response?.data?.error || error?.message || "Failed to assign";
+      const message =
+        error?.response?.data?.error || error?.message || "Failed to assign";
       toast.error(message);
     } finally {
       setIsAssigning(false);
+    }
+  };
+
+  const handleSchedulePickup = () => {
+    if (pickupDate && pickupTime) {
+      toast.success(`Pickup scheduled for ${pickupDate} between ${pickupTime}`);
+      setShowPickupDateModal(false);
+      setSelectedOrderForPickup(null);
+      setPickupDate("");
+      setPickupTime("");
+    } else {
+      toast.error("Please select both date and time");
     }
   };
 
@@ -189,7 +214,10 @@ const Orders = () => {
         toast.error(response.data.error || "Failed to ship order");
       }
     } catch (error: any) {
-      const message = error?.response?.data?.error || error?.message || "Failed to ship order";
+      const message =
+        error?.response?.data?.error ||
+        error?.message ||
+        "Failed to ship order";
       toast.error(message);
     } finally {
       setShippingOrderId(null);
@@ -208,14 +236,16 @@ const Orders = () => {
     return orders.filter((o) =>
       [o.orderNumber, o.customerName, o.awbNumber, o.customerPhone]
         .filter(Boolean)
-        .some((field) => field!.toString().toLowerCase().includes(q))
+        .some((field) => field!.toString().toLowerCase().includes(q)),
     );
   }, [orders, search]);
 
   const stats = {
     total: orders.length,
-    inTransit: orders.filter((o) => o.status?.toUpperCase() === "IN_TRANSIT").length,
-    delivered: orders.filter((o) => o.status?.toUpperCase() === "DELIVERED").length,
+    inTransit: orders.filter((o) => o.status?.toUpperCase() === "IN_TRANSIT")
+      .length,
+    delivered: orders.filter((o) => o.status?.toUpperCase() === "DELIVERED")
+      .length,
     pendingCod: orders.filter((o) => (o.codAmount || 0) > 0).length,
   };
 
@@ -229,11 +259,19 @@ const Orders = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" className="gap-2" onClick={loadOrders} disabled={isLoading}>
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={loadOrders}
+            disabled={isLoading}
+          >
             <RefreshCw className="w-4 h-4" />
             Refresh
           </Button>
-          <Button className="gap-2" onClick={() => navigate("/dashboard/orders/new")}>
+          <Button
+            className="gap-2"
+            onClick={() => navigate("/dashboard/orders/new")}
+          >
             <Plus className="w-4 h-4" />
             Create Order
           </Button>
@@ -288,7 +326,9 @@ const Orders = () => {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
               <CardTitle>All Orders</CardTitle>
-              <CardDescription>Fetched from backend in real-time</CardDescription>
+              <CardDescription>
+                Fetched from backend in real-time
+              </CardDescription>
             </div>
             <div className="flex flex-col gap-3 md:flex-row md:items-center">
               <div className="relative w-full md:w-64">
@@ -310,13 +350,20 @@ const Orders = () => {
                   <SelectItem value="processing">Processing</SelectItem>
                   <SelectItem value="ready_to_ship">Ready to Ship</SelectItem>
                   <SelectItem value="in_transit">In Transit</SelectItem>
-                  <SelectItem value="out_for_delivery">Out for Delivery</SelectItem>
+                  <SelectItem value="out_for_delivery">
+                    Out for Delivery
+                  </SelectItem>
                   <SelectItem value="delivered">Delivered</SelectItem>
                   <SelectItem value="rto">RTO</SelectItem>
                   <SelectItem value="failed">Failed</SelectItem>
                 </SelectContent>
               </Select>
-              <Button variant="outline" onClick={loadOrders} disabled={isLoading} className="gap-2">
+              <Button
+                variant="outline"
+                onClick={loadOrders}
+                disabled={isLoading}
+                className="gap-2"
+              >
                 <RefreshCw className="h-4 w-4" />
                 Reload
               </Button>
@@ -340,14 +387,20 @@ const Orders = () => {
             <TableBody>
               {isLoading && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center py-8 text-muted-foreground"
+                  >
                     Loading orders...
                   </TableCell>
                 </TableRow>
               )}
               {!isLoading && filtered.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell
+                    colSpan={8}
+                    className="text-center py-8 text-muted-foreground"
+                  >
                     No orders found. Create your first order.
                   </TableCell>
                 </TableRow>
@@ -355,23 +408,36 @@ const Orders = () => {
               {!isLoading &&
                 filtered.map((order) => (
                   <TableRow key={order.id} className="hover:bg-muted/50">
-                    <TableCell className="font-medium">{order.orderNumber || order.id}</TableCell>
+                    <TableCell className="font-medium">
+                      {order.orderNumber || order.id}
+                    </TableCell>
                     <TableCell>
-                      <div className="font-medium">{order.customerName || "-"}</div>
-                      <div className="text-sm text-muted-foreground">{order.customerPhone || "-"}</div>
+                      <div className="font-medium">
+                        {order.customerName || "-"}
+                      </div>
+                      <div className="text-sm text-muted-foreground">
+                        {order.customerPhone || "-"}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <MapPin className="h-4 w-4 text-muted-foreground" />
                         <span>
-                          {[order.shippingCity, order.shippingState, order.shippingPincode]
+                          {[
+                            order.shippingCity,
+                            order.shippingState,
+                            order.shippingPincode,
+                          ]
                             .filter(Boolean)
                             .join(", ") || "-"}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={statusBadgeVariant(order.status)} className="capitalize">
+                      <Badge
+                        variant={statusBadgeVariant(order.status)}
+                        className="capitalize"
+                      >
                         {formatStatus(order.status)}
                       </Badge>
                     </TableCell>
@@ -410,7 +476,9 @@ const Orders = () => {
                               className="gap-2 text-blue-600"
                             >
                               <Send className="h-4 w-4" />
-                              {shippingOrderId === order.id ? "Shipping..." : "Ship to Delhivery"}
+                              {shippingOrderId === order.id
+                                ? "Shipping..."
+                                : "Ship to Delhivery"}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem className="gap-2">
@@ -452,14 +520,19 @@ const Orders = () => {
           <div className="py-4">
             {selectedOrderForPickup && (
               <p className="text-sm text-muted-foreground mb-4">
-                Order: <span className="font-medium">{selectedOrderForPickup.orderNumber}</span>
+                Order:{" "}
+                <span className="font-medium">
+                  {selectedOrderForPickup.orderNumber}
+                </span>
               </p>
             )}
 
             {warehouses.length === 0 ? (
               <div className="text-center py-6">
                 <Building className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
-                <p className="text-muted-foreground mb-4">No pickup locations found</p>
+                <p className="text-muted-foreground mb-4">
+                  No pickup locations found
+                </p>
                 <Button onClick={() => navigate("/dashboard/settings")}>
                   Create Pickup Location
                 </Button>
@@ -475,7 +548,9 @@ const Orders = () => {
                   >
                     <div>
                       <p className="font-medium">{wh.name}</p>
-                      <p className="text-sm text-muted-foreground">{wh.city} • {wh.phone}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {wh.city} • {wh.phone}
+                      </p>
                     </div>
                     <CheckCircle2 className="h-5 w-5 text-green-600 opacity-0 group-hover:opacity-100 transition-opacity" />
                   </button>
@@ -485,9 +560,77 @@ const Orders = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Pickup Date Modal */}
+      <Dialog
+        open={showPickupDateModal}
+        onOpenChange={(open) => {
+          setShowPickupDateModal(open);
+          if (!open) setSelectedOrderForPickup(null);
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Schedule Pickup</DialogTitle>
+            <DialogDescription>
+              Choose a date and time for the pickup.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="date">Date</Label>
+              <Input
+                id="date"
+                type="date"
+                value={pickupDate}
+                onChange={(e) => setPickupDate(e.target.value)}
+                min={new Date().toISOString().split("T")[0]}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="time">Time Slot</Label>
+              <Select value={pickupTime} onValueChange={setPickupTime}>
+                <SelectTrigger id="time">
+                  <SelectValue placeholder="Select time slot" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10:00-12:00">
+                    10:00 AM - 12:00 PM
+                  </SelectItem>
+                  <SelectItem value="12:00-14:00">
+                    12:00 PM - 02:00 PM
+                  </SelectItem>
+                  <SelectItem value="14:00-16:00">
+                    02:00 PM - 04:00 PM
+                  </SelectItem>
+                  <SelectItem value="16:00-18:00">
+                    04:00 PM - 06:00 PM
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowPickupDateModal(false);
+                setSelectedOrderForPickup(null);
+              }}
+            >
+              Skip
+            </Button>
+            <Button
+              onClick={handleSchedulePickup}
+              disabled={!pickupDate || !pickupTime}
+            >
+              Schedule
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
 
 export default Orders;
-

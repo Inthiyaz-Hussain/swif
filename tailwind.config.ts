@@ -2,7 +2,12 @@ import type { Config } from "tailwindcss";
 
 export default {
   darkMode: ["class"],
-  content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
+  content: [
+    "./pages/**/*.{ts,tsx}",
+    "./components/**/*.{ts,tsx}",
+    "./app/**/*.{ts,tsx}",
+    "./src/**/*.{ts,tsx}",
+  ],
   prefix: "",
   theme: {
     container: {
@@ -61,6 +66,10 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
+        scroll: {
+          "0%": { transform: "translateX(0)" },
+          "100%": { transform: "translateX(-50%)" },
+        },
         "accordion-down": {
           from: {
             height: "0",
@@ -223,11 +232,13 @@ export default {
         "glow-pulse": {
           "0%, 100%": {
             opacity: "1",
-            boxShadow: "0 0 20px hsl(180 100% 50% / 0.4), 0 0 40px hsl(180 100% 50% / 0.2)",
+            boxShadow:
+              "0 0 20px hsl(180 100% 50% / 0.4), 0 0 40px hsl(180 100% 50% / 0.2)",
           },
           "50%": {
             opacity: "0.8",
-            boxShadow: "0 0 30px hsl(180 100% 50% / 0.6), 0 0 60px hsl(180 100% 50% / 0.3)",
+            boxShadow:
+              "0 0 30px hsl(180 100% 50% / 0.6), 0 0 60px hsl(180 100% 50% / 0.3)",
           },
         },
         "slide-up": {
@@ -263,15 +274,17 @@ export default {
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
+        scroll: "scroll 20s linear infinite",
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-in": "fade-in 0.6s ease-out",
         "fade-in-up": "fade-in-up 0.8s ease-out",
         "scale-in": "scale-in 0.5s ease-out",
         "slide-in-right": "slide-in-right 0.6s ease-out",
-        "float": "float 3s ease-in-out infinite",
-        "pulse": "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+        float: "float 3s ease-in-out infinite",
+        pulse: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
         "paper-plane-fly": "paper-plane-fly 8s ease-in-out infinite",
-        "paper-plane-fly-delayed": "paper-plane-fly-delayed 10s ease-in-out infinite",
+        "paper-plane-fly-delayed":
+          "paper-plane-fly-delayed 10s ease-in-out infinite",
         "paper-plane-float": "paper-plane-float 6s ease-in-out infinite",
         "paper-plane-spin": "paper-plane-spin 15s linear infinite",
         "trail-1": "trail-1 4s ease-in-out infinite",
